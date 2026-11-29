@@ -3,13 +3,13 @@
 #include "base.h"
 
 typedef double node_elem_t;
-#define PRNODE "%lg"
-#define PRNODE_FOR_GR "%lg"
+#define PRNODE "%.17g"
+#define PRNODE_FOR_GR "%.17g"
 #define SCNODE "%lg"
 #define HAVE_ERROR 1
 #define NO_VIEW 0
 #define YES_VIEW 1
-#define BASE_STR_LEN 200
+#define BASE_STR_LEN 400
 
 #define SAVE_FILENAME "treesave.txt"
 #define GRAPHVIZ_DOT_PATH "\"C:\\Program Files\\Graphviz\\bin\\dot.exe\""
@@ -30,6 +30,10 @@ enum Op_type {
     POW = '^',
     LN = 28268,
     EXP = 7370853,
+    SIN = 7235955,
+    COS = 7565155,
+    TAN = 7233908,
+    TG  = 26484
 };
 
 union value_t {
@@ -97,6 +101,8 @@ void SaveTree(const struct bin_tree* tree);
 
 void DownloadTree(struct bin_tree* tree, const char* filename);
 
+char* ParseSubtree(char* p, const char* src_begin, Node* parent, Node** out);
+
 
 
 void TreeDump(const struct bin_tree* tree, const char* message, const int view_flag);
@@ -116,12 +122,14 @@ int CreateDir(const char* dir_name);
 void DefaultTree(struct bin_tree* tree);
 
 
-uint64_t GetOpCode(char* opcode);
+uint64_t GetOpCode(const char* opcode);
 
-enum Op_type CheckIsOp(char* opcode);
+enum Op_type CheckIsOp(const char* opcode);
 
 char* GetOpByCode(uint64_t code);
 
 int IsVarName(char ch);
 
 int IsVal(Node* node);
+
+int GetCntOpOperands(enum Op_type op);

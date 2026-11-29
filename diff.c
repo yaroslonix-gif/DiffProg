@@ -1,8 +1,20 @@
 #include "diff.h"
+#include "latex.h"
 
 static FILE* g_trace_out = NULL;
 
+//=================================  =================================//
 static void PrintDiffStep(FILE* out, int depth, char var, const Node* orig, const Node* result);
+
+//================================= Упрощение =================================//
+static Node* SimplifyAdd(Node* left, Node* right);
+static Node* SimplifySub(Node* left, Node* right);
+static Node* SimplifyMul(Node* left, Node* right);
+static Node* SimplifyDiv(Node* left, Node* right);
+static Node* SimplifyPow(Node* left, Node* right);
+static Node* SimplifyLn(Node* left);
+static Node* SimplifyExp(Node* left);
+
 
 int IsConst(const Node* node, char var) {
     if (node == NULL) return 1;
@@ -51,6 +63,9 @@ Node* DiffDepth(const Node* node, char var, int depth) {
                 der_DIV
                 der_LN
                 der_EXP
+                der_SIN
+                der_COS
+                der_TAN
                 der_POW
                 der_UNL
             }
@@ -76,7 +91,7 @@ static void PrintDiffStep(FILE* out, int depth, char var, const Node* orig, cons
     for (int i = 0; i < depth; i++)
         fputs("\\quad ", out);
 
-    fprintf(out, "\\frac{d}{d%c}\\left(%s\\right) = %s\\\\\n", var, orig_s, res_s);
+    fprintf(out, "\\frac{d}{d%c}\\left(%s\\right) &= %s\\\\\n", var, orig_s, res_s);
 
     free(orig_s);
     free(res_s);
@@ -111,146 +126,216 @@ int IsOne(const Node* node) {
 
 Node* Simplify(const Node* node) {
     if (node == NULL) return NULL;
-
-    if (node->type != TYPE_OP)
-        return CopySubTree(node);
+    if (node->type != TYPE_OP) return CopySubTree(node);
     
     Node* left = Simplify(node->left);
     Node* right = Simplify(node->right);
 
+    Node* folded = TryFoldConst(node->value.op_type, left, right);
+    if (folded != NULL) {
+        _DestroySubTree(left);
+        _DestroySubTree(right);
+        return folded;
+    }
+
     switch (node->value.op_type) {
-        case ADD:
-            if (IsZero(left)) {
-                _DestroySubTree(left);
-                return right;
-            }
-            if (IsZero(right)) {
-                _DestroySubTree(right);
-                return left;
-            }
-            break;
-
-        case SUB:
-            if (IsZero(right)) {
-                _DestroySubTree(right);
-                return left;
-            }
-            break;
-        
-        case MUL:
-            if (IsZero(left) || IsZero(right)) {
-                _DestroySubTree(left);
-                _DestroySubTree(right);
-                return MakeValNode(0);
-            }
-            if (IsOne(left)) {
-                _DestroySubTree(left);
-                return right;
-            }
-            if (IsOne(right)) {
-                _DestroySubTree(right);
-                return left;
-            }
-            break;
-        
-        case DIV:
-            if (IsOne(right)) {
-                _DestroySubTree(right);
-                return left;
-            }
-            break;
-        
-        case POW:
-            if (IsZero(right)) {
-                _DestroySubTree(left);
-                _DestroySubTree(right);
-                return MakeValNode(1);
-            }
-
-            if (IsOne(right)) {
-                _DestroySubTree(right);
-                return left;
-            }
-
-            if (IsOne(left)) {
-                _DestroySubTree(left);
-                _DestroySubTree(right);
-                return MakeValNode(1);
-            }
-            break;
-        
-        case LN:
-            if (IsOne(left)) {
-                _DestroySubTree(left);
-                return MakeValNode(0);
-            }
-            break;
-        
-        case EXP:
-            if (IsZero(left)) {
-                _DestroySubTree(left);
-                return MakeValNode(1);
-            }
-            break;
-        
-        default:
-            break;
+        case ADD: return SimplifyAdd(left, right);
+        case SUB: return SimplifySub(left, right);
+        case MUL: return SimplifyMul(left, right);
+        case DIV: return SimplifyDiv(left, right);
+        case POW: return SimplifyPow(left, right);
+        case LN:  return SimplifyLn(left);
+        case EXP: return SimplifyExp(left);
+        default:  return MakeOpNode(node->value.op_type, left, right);
     }
-
-    return MakeOpNode(node->value.op_type, left, right);
 }
 
-int CompileLatexToPdf(const char* tex_filename) {
-    HARD_ASSERT(tex_filename != NULL, NULL_ERROR);
-    
-    char cmd[512] = "";
-    snprintf(cmd, sizeof(cmd), "pdflatex -interaction=nonstopmode -halt-on-error \"%s\"" "> NUL 2>&1", tex_filename);
+static Node* SimplifyAdd(Node* left, Node* right) {
+    if (left == NULL || right == NULL) return MakeOpNode(ADD, left, right);
 
-    int rc = system(cmd);
-    if (rc != 0)
-        LOGG("pdflatex failed with code %d\n", rc);
-    
-    return rc;
-}
-
-void WriteDerivativeReportLatex(const struct bin_tree* tree, char var, const char* tex_filename) {
-    HARD_ASSERT(tree != NULL, NULL_ERROR);
-    HARD_ASSERT(tex_filename != NULL, NULL_ERROR);
-
-    FILE* tex = fopen(tex_filename, "w");
-    if (tex == NULL) {
-        LOGG("WriteDerivativeReportLatex: can't open %s\n", tex_filename);
-        return;
+    if (IsZero(left)) {
+        _DestroySubTree(left);
+        return right;
     }
 
-    fprintf(tex, "\\documentclass[12pt]{article}\n");
-    fprintf(tex, "\\usepackage[utf8]{inputenc}\n");
-    fprintf(tex, "\\usepackage{amsmath}\n");
-    fprintf(tex, "\\usepackage[margin=2cm]{geometry}\n");
-    fprintf(tex, "\\begin{document}\n\n");
+    if (IsZero(right)) {
+        _DestroySubTree(right);
+        return left;
+    }
 
-    char* orig = NodeToLatex(tree->root);
-    fprintf(tex, "\\section*{Derivative report}\n");
-    fprintf(tex, "Function: \\[ f(%c) = %s \\]\n\n", var, orig);
+    // A + (-C * X) -> A - (C * X)
+    if (right->type == TYPE_OP && right->value.op_type == MUL && 
+        right->left != NULL && IsNegativeVal(right->left)) {
+        
+        right->left->value.val = -right->left->value.val;
+        if (right->left->value.val == 1) {
+            Node* X = right->right;
+            right->right = NULL;
+            _DestroySubTree(right->left);
+            free(right);
+            return MakeOpNode(SUB, left, X);
+        }
+        return MakeOpNode(SUB, left, right);
+    }
+    return MakeOpNode(ADD, left, right);
+}
 
-    fprintf(tex, "\\subsection*{Step-by-step derivation}\n");
-    fprintf(tex, "\\[\n\\begin{aligned}\n");
-    Node* der = DiffTo(tree->root, var, tex);
-    fprintf(tex, "\\end{aligned}\n\\]\n\n");
+static Node* SimplifySub(Node* left, Node* right) {
+    if (left == NULL || right == NULL) return MakeOpNode(SUB, left, right);
 
-    Node* simp = Simplify(der);
-    char* der_s = NodeToLatex(der);
-    char* simp_s = NodeToLatex(simp);
+    if (IsZero(right)) {
+        _DestroySubTree(right);
+        return left;
+    }
 
-    fprintf(tex, "\\subsection*{Result}\n");
-    fprintf(tex, "\\[ \\frac{d}{d%c}\\left(%s\\right) = %s = %s \\]\n\n", var, orig, der_s, simp_s);
+    if (IsZero(left)) { 
+        _DestroySubTree(left); 
+        return MakeOpNode(MUL, MakeValNode(-1), right); 
+    }
 
-    free(orig);
-    free(der_s);
-    free(simp_s);
-    _DestroySubTree(der);
-    _DestroySubTree(simp);
+    // A - (-C * X) -> A + (C * X)
+    if (right->type == TYPE_OP && right->value.op_type == MUL && 
+        right->left != NULL && IsNegativeVal(right->left)) {
+        
+        right->left->value.val = -right->left->value.val;
+        if (right->left->value.val == 1) {
+            Node* X = right->right;
+            right->right = NULL;
+            _DestroySubTree(right->left);
+            free(right);
+            return MakeOpNode(ADD, left, X);
+        }
+        return MakeOpNode(ADD, left, right);
+    }
+    return MakeOpNode(SUB, left, right);
+}
 
-    fprintf(tex, "\\end{document}\n");
-    fclose(tex);
+static Node* SimplifyMul(Node* left, Node* right) {
+    if (left == NULL || right == NULL) return MakeOpNode(MUL, left, right);
+
+    if (IsZero(left) || IsZero(right)) {
+        _DestroySubTree(left);
+        _DestroySubTree(right);
+        return MakeValNode(0);
+    }
+
+    if (IsOne(left)) {
+        _DestroySubTree(left);
+        return right;
+    }
+
+    if (IsOne(right)) {
+        _DestroySubTree(right);
+        return left;
+    }
+
+    // Нормализация: X * C1 -> C1 * X
+    if (left->type != TYPE_VAL && right->type == TYPE_VAL) {
+        Node* tmp = left; left = right; right = tmp;
+    }
+
+    // Сбор констант: (C1) * (C2 * X) -> (C1*C2) * X
+    if (left->type == TYPE_VAL && right->type == TYPE_OP && right->value.op_type == MUL) {
+        if (right->left != NULL && right->left->type == TYPE_VAL) {
+            left->value.val *= right->left->value.val;
+            Node* new_right = right->right;
+            right->right = NULL;
+            _DestroySubTree(right->left);
+            free(right);
+            return MakeOpNode(MUL, left, new_right);
+        }
+    }
+    return MakeOpNode(MUL, left, right);
+}
+
+static Node* SimplifyDiv(Node* left, Node* right) {
+    if (left == NULL || right == NULL) return MakeOpNode(DIV, left, right);
+
+    if (IsOne(right)) {
+        _DestroySubTree(right);
+        return left;
+    }
+
+    return MakeOpNode(DIV, left, right);
+}
+
+static Node* SimplifyPow(Node* left, Node* right) {
+    if (left == NULL || right == NULL) return MakeOpNode(POW, left, right);
+
+    if (IsZero(right)) {
+        _DestroySubTree(left);
+        _DestroySubTree(right);
+        return MakeValNode(1);
+    }
+
+    if (IsOne(right)) {
+        _DestroySubTree(right);
+        return left;
+    }
+
+    if (IsOne(left)) {
+        _DestroySubTree(left);
+        _DestroySubTree(right);
+        return MakeValNode(1);
+    }
+
+    return MakeOpNode(POW, left, right);
+}
+
+static Node* SimplifyLn(Node* left) {
+    if (left == NULL) return MakeOpNode(LN, NULL, NULL);
+    
+    if (IsOne(left)) {
+        _DestroySubTree(left);
+        return MakeValNode(0); 
+    }
+
+    return MakeOpNode(LN, left, NULL);
+}
+
+static Node* SimplifyExp(Node* left) {
+    if (left == NULL) return MakeOpNode(EXP, NULL, NULL);
+    
+    if (IsZero(left)) {
+        _DestroySubTree(left);
+        return MakeValNode(1);
+    }
+
+    return MakeOpNode(EXP, left, NULL);
+}
+
+Node* TryFoldConst(enum Op_type op, const Node* left, const Node* right) {
+    int cnt_op = GetCntOpOperands(op);
+
+    if (cnt_op == 2) {
+        if (left == NULL || left->type != TYPE_VAL) return NULL;
+        if (right == NULL || right->type != TYPE_VAL) return NULL;
+
+        node_elem_t val = 0;
+        enum eval_status st = EvalBinary(op, left->value.val, right->value.val, &val);
+        if (st != EVAL_OK) return NULL;
+
+        return MakeValNode(val);
+    }
+
+    if (cnt_op == 1) {
+        if (left == NULL || left->type != TYPE_VAL) return NULL;
+
+        node_elem_t val = 0;
+        enum eval_status st = EvalUnary(op, left->value.val, &val);
+        if (st != EVAL_OK) return NULL;
+
+        return MakeValNode(val);
+    }
+
+    return NULL;
+}
+
+int IsNegativeVal(const Node* node) {
+    return node != NULL && node->type == TYPE_VAL && node->value.val < 0;
+}
+
+int IsMulWithNegativeVal(const Node* node) {
+    return node != NULL && node->type == TYPE_OP && node->value.op_type == MUL && 
+           (IsNegativeVal(node->left) || IsNegativeVal(node->right));
 }

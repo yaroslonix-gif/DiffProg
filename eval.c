@@ -69,8 +69,8 @@ char* FindMissedVars(const eval_context* context) {
 
     for (size_t i = 0; i < MAX_VARS_LEN; i++) {
         if (context->needed[i] == 1 && context->determined[i] == 0) {
-            count++;
             missed[count] = GetVarName(i);
+            count++;
         }
     }
 
@@ -124,6 +124,9 @@ enum eval_status EvalTree(const Node* node, const eval_context* context, node_el
 
             LOGG("EvalTree: unknown Operator %d\n", node->value.op_type);
             return EVAL_BAD_TREE;
+        
+        default:
+            return EVAL_BAD_TREE;
     }
 }
 
@@ -150,6 +153,7 @@ enum eval_status EvalBinary(enum Op_type op, node_elem_t left, node_elem_t right
         
         case POW:
             *out = pow(left, right);
+            if (isnan(*out)) return EVAL_MATH_ERROR;
             return EVAL_OK;
         
         default:
@@ -170,16 +174,50 @@ enum eval_status EvalUnary(enum Op_type op, node_elem_t operand, node_elem_t* ou
             *out = exp(operand);
             return EVAL_OK;
         
+        case SIN:
+            *out = sin(operand);
+            return EVAL_OK;
+
+        case COS:
+            *out = cos(operand);
+            return EVAL_OK;
+
+        case TAN:
+        case TG:
+            if (fabs(cos(operand)) < 1e-12) return EVAL_MATH_ERROR;
+            *out = tan(operand);
+            return EVAL_OK;
+        
         default:
             LOGG("EvalUnary: unknown operator %d\n", (int)op);
             return EVAL_BAD_TREE;
     }
 }
 
-int GetCntOpOperands(enum Op_type op) {
-    switch (op) {
-        case ADD: case SUB: case MUL: case DIV: case POW: return 2;
-        case EXP: case LN: return 1;
-        default: return -1;
+void ScanVariablesInteractive(const Node* node, eval_context* context) {
+    HARD_ASSERT(context != NULL, NULL_ERROR);
+    if (node == NULL) return;
+
+    if (node->type == TYPE_VAR) {
+        char name = node->value.var_name;
+        int ind = GetVarInd(name);
+
+        if (ind >= 0 && context->determined[ind] == 0) {
+            node_elem_t val = 0;
+            printf("Enter a value for %c: ", name);
+            fflush(stdout);
+            
+            if (scanf("%lf", &val) == 1) {
+                SetVar(context, name, val);
+            } else {
+                printf("Input error! A value of 0 has been accepted.\n");
+                SkipForEOS(stdin);
+                SetVar(context, name, 0);
+            }
+        }
+        return;
     }
+
+    ScanVariablesInteractive(node->left, context);
+    ScanVariablesInteractive(node->right, context);
 }

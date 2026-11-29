@@ -196,7 +196,7 @@ void SaveTree(const struct bin_tree* tree) {
     fclose(fileout);
 }
 
-char* ParseSubtree(char* p, Node* parent, Node** out) {
+char* ParseSubtree(char* p, const char* src_begin, Node* parent, Node** out) {
     if (*p != '(') {
         *out = NULL;
         return p;
@@ -233,6 +233,7 @@ char* ParseSubtree(char* p, Node* parent, Node** out) {
         } else {
             LOGG("ERROR\n");
             free(node);
+            free(str);
             *out = NULL;
             return p;
         }
@@ -243,16 +244,33 @@ char* ParseSubtree(char* p, Node* parent, Node** out) {
     }
     p += cnt;
 
-    if (*p == '(') {
-        p = ParseSubtree(p, node, &node->left);
-    }
+    if (*p == '(')
+        p = ParseSubtree(p, src_begin, node, &node->left);
 
-    if (*p == '(') {
-        p = ParseSubtree(p, node, &node->right);
-    }
+    if (*p == '(')
+        p = ParseSubtree(p, src_begin, node, &node->right);
 
-    if (*p == ')')
-        p++;
+    if (node->type == TYPE_OP) {
+        int expected = GetCntOpOperands(node->value.op_type);
+        int actual = (node->left != NULL) + (node->right != NULL);
+
+        if (expected != actual) {
+            char* op_str = GetOpByCode(node->value.op_type);
+            LOGG("ParseSubtree: '%s' expects %d operand(s), got %d at pos %d\n", op_str, expected, actual, (int)(p - src_begin));
+            free(op_str);
+            _DestroySubTree(node);
+            *out = NULL;
+            return p;
+        }
+    }
+    
+    if (*p != ')') {
+        LOGG("ParseSubtree: missing ')' at pos %d\n", (int)(p - src_begin));
+        _DestroySubTree(node);
+        *out = NULL;
+        return p;
+    }
+    p++;
 
     *out = node;
     return p;
@@ -279,10 +297,18 @@ void DownloadTree(struct bin_tree* tree, const char* filename) {
     char* p = save;
     while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
 
-    ParseSubtree(p, NULL, &tree->root);
-
-    if (tree->root == NULL)
+    p = ParseSubtree(p, save, NULL, &tree->root);
+    if (tree->root == NULL) {
+        LOGG("DownloadTree: failed to parse tree\n");
         DefaultTree(tree);
+        free(save);
+        return;
+    }
+
+    while (*p != '\0' && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) p++;
+
+    if (*p != '\0')
+        LOGG("DownloadTree: junk data after tree: \"%s\"\n", p);
 
     free(save);
 }
@@ -293,7 +319,8 @@ void DefaultTree(struct bin_tree* tree) {
     tree->root = (Node*)calloc(1, sizeof(Node));
     HARD_VERIFY(tree->root != NULL, NULL_ERROR);
 
-    tree->root->value.val = TYPE_VAL;
+    tree->root->type = TYPE_VAL;
+    tree->root->value.val = 0;
 }
 
 /////////////////////////////////////////////////////////// Dump ///////////////////////////////////////////////////////////
@@ -343,7 +370,7 @@ int TreeGraphicDump(const struct bin_tree* tree, const char* file_name) {
     if (tree->root == NULL) return have_err;
     
     char file_dot[BASE_STR_LEN] = "";
-    sprintf(file_dot, "%s\\%s.dot", DIR_NAME, file_name);
+    snprintf(file_dot, sizeof(file_dot), "%s\\%s.dot", DIR_NAME, file_name);
 
     FILE* dump_out = fopen(file_dot, "w");
     HARD_VERIFY(dump_out != NULL, CANT_OPEN_FILE);
@@ -359,8 +386,8 @@ int TreeGraphicDump(const struct bin_tree* tree, const char* file_name) {
 
     fclose(dump_out);
 
-    char sys_cmd[200] = "";
-    sprintf(sys_cmd, GRAPHVIZ_DOT_PATH " -Tpng %s\\%s.dot -o %s\\%s.png", DIR_NAME, file_name, DIR_NAME, file_name);
+    char sys_cmd[BASE_STR_LEN] = "";
+    snprintf(sys_cmd, sizeof(sys_cmd), GRAPHVIZ_DOT_PATH " -Tpng %s\\%s.dot -o %s\\%s.png", DIR_NAME, file_name, DIR_NAME, file_name);
     system(sys_cmd);
 
     LOGG("<img src=\"%s\\%s.png\">\n", DIR_NAME, file_name);
@@ -462,7 +489,7 @@ void _DumpSubTree(const Node* node, FILE* dump_out) {
 int CreateDir(const char* dir_name) {
     HARD_ASSERT(dir_name != NULL, NULL_ERROR);
 
-    if (_mkdir(dir_name) == 0)
+    if (MKDIR(dir_name) == 0)
         return 0;
     
     if (errno == EEXIST)
@@ -472,7 +499,7 @@ int CreateDir(const char* dir_name) {
     return -1;
 }
 
-uint64_t GetOpCode(char* opcode) {
+uint64_t GetOpCode(const char* opcode) {
     uint64_t code = 0;
 
     int i = strlen(opcode) - 1;
@@ -484,7 +511,7 @@ uint64_t GetOpCode(char* opcode) {
     return code;
 }
 
-enum Op_type CheckIsOp(char* opcode) {
+enum Op_type CheckIsOp(const char* opcode) {
     uint64_t code = GetOpCode(opcode);
     for (size_t i = 0; i < all_op_types_sz; i++) {
         if ((uint64_t)all_op_types[i] == code)
@@ -515,6 +542,14 @@ int IsVal(Node* node) {
     return node != NULL && node->type == TYPE_VAL;
 }
 
+int GetCntOpOperands(enum Op_type op) {
+    switch (op) {
+        case ADD: case SUB: case MUL: case DIV: case POW: return 2;
+        case EXP: case LN: case SIN: case COS: case TAN: case TG: return 1;
+        default: return -1;
+    }
+}
+
 const enum Op_type all_op_types[] = {
     ADD,
     SUB,
@@ -522,7 +557,11 @@ const enum Op_type all_op_types[] = {
     DIV,
     POW,
     LN,
-    EXP
+    EXP,
+    SIN,
+    COS,
+    TAN,
+    TG
 };
 
 const size_t all_op_types_sz = sizeof(all_op_types) / sizeof(all_op_types[0]);

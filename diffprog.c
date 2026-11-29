@@ -12,18 +12,19 @@ int main() {
     struct bin_tree tree = {};
     InitTree(&tree);
     DownloadTree(&tree, SAVE_FILENAME);
-    TreeDump(&tree, "dump", NO_VIEW);
+    TreeDump(&tree, "dump\n", NO_VIEW);
     PrintTreePreorder(&tree, stdout);
 
     WriteDerivativeReportLatex(&tree, 'x', "report.tex");
-    CompileLatexToPdf("report.tex");
-
-    //PrintTreePreorder(&tree, stdout);
-    SaveTree(&tree);
-    TreeDump(&tree, "dump", NO_VIEW);
+    if (CompileLatexToPdf("report.tex") != 0) {
+        LOGG("Failed to compile pdf!\n");
+        DestroyTree(&tree);
+        STOP_LOGG;
+        return 1;
+    }
 
     STOP_LOGG;
     DestroyTree(&tree);
-    printf("ok");
+    printf("ok\n");
     return 0;
 }

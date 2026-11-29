@@ -9,7 +9,8 @@ enum eval_status {
     EVAL_OK = 0,
     EVAL_UNDEFINED_VAR = 0x1,
     EVAL_DIV_ZERO = 0x2,
-    EVAL_BAD_TREE = 0x3
+    EVAL_BAD_TREE = 0x3,
+    EVAL_MATH_ERROR = 0x4
 };
 
 typedef struct eval_context_t {
@@ -39,4 +40,4 @@ enum eval_status EvalBinary(enum Op_type op, node_elem_t left, node_elem_t right
 
 enum eval_status EvalUnary(enum Op_type op, node_elem_t operand, node_elem_t* out);
 
-int GetCntOpOperands(enum Op_type op);
+void ScanVariablesInteractive(const Node* node, eval_context* context);

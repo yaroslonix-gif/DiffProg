@@ -2,7 +2,7 @@
 
 #include "base.h"
 #include "tree.h"
-#include "latex.h"
+#include "eval.h"
 #include "diff_dsl.h"
 
 Node* Diff(const Node* node, char var);
@@ -15,6 +15,8 @@ Node* DiffPow(const Node* node, char var, int depth);
 
 Node* Simplify(const Node* node);
 
-void WriteDerivativeReportLatex(const struct bin_tree* tree, char var, const char* tex_filename);
+Node* TryFoldConst(enum Op_type op, const Node* left, const Node* right);
 
-int CompileLatexToPdf(const char* tex_filename);
+int IsNegativeVal(const Node* node);
+
+int IsMulWithNegativeVal(const Node* node);

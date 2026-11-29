@@ -17,6 +17,9 @@
 
 #define LN_(x)                     MakeOpNode(LN,  (x), NULL)
 #define EXP_(x)                    MakeOpNode(EXP, (x), NULL)
+#define SIN_(x)                    MakeOpNode(SIN, (x), NULL)
+#define COS_(x)                    MakeOpNode(COS, (x), NULL)
+#define TAN_(x)                    MakeOpNode(TAN, (x), NULL)
 
 #define cl(node)                   CopySubTree((node)->left)
 #define cr(node)                   CopySubTree((node)->right)
@@ -35,6 +38,9 @@
 #define DIFF_DIV  DIV_( SUB_( MUL_( dL_, cR_ ), MUL_( cL_, dR_ ) ), MUL_( cR_, cR_ ) )
 #define DIFF_LN   DIV_( dL_, cL_ )
 #define DIFF_EXP  MUL_( EXP_( cL_ ), dL_ )
+#define DIFF_SIN  MUL_( COS_( cL_ ), dL_ )
+#define DIFF_COS  MUL_( MUL_( VAL_(-1), SIN_( cL_ ) ), dL_ )
+#define DIFF_TAN  DIV_( dL_, POW_( COS_( cL_ ), VAL_(2) ) )
 
 
 #define der_ADD  case ADD: result = DIFF_ADD;  break;
@@ -43,5 +49,8 @@
 #define der_DIV  case DIV: result = DIFF_DIV;  break;
 #define der_LN   case LN:  result = DIFF_LN;   break;
 #define der_EXP  case EXP: result = DIFF_EXP;  break;
+#define der_SIN  case SIN: result = DIFF_SIN;  break;
+#define der_COS  case COS: result = DIFF_COS;  break;
+#define der_TAN  case TAN: case TG: result = DIFF_TAN; break;
 #define der_POW  case POW: result = DiffPow(node, var, depth);  break;
 #define der_UNL  default: LOGG("Diff: unknown op %d\n", (int)node->value.op_type); abort();

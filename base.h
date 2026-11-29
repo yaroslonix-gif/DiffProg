@@ -10,7 +10,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <time.h>
-#include <direct.h>
 #include <errno.h>
 
 
@@ -18,6 +17,14 @@
 // - use for debug mode
 #define DEBUG_ON
 
+#ifdef _WIN32
+    #include <direct.h>
+    #define MKDIR(dir) _mkdir(dir)
+#else
+    #include <sys/stat.h>
+    #include <sys/types.h>
+    #define MKDIR(dir) mkdir(dir, 0777)
+#endif
 
 //============================================== COLOR ==============================================//
 #define BLACK_TEXT       "\u001b[30m"

@@ -1,0 +1,85 @@
+#include "plot.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void print_gnuplot_node(FILE* fp, const Node* node) {
+    if (node == NULL) return;
+
+    if (node->type == TYPE_VAL) {
+        if (isfinite(node->value.val) && trunc(node->value.val) == node->value.val && LLONG_MIN <= node->value.val && node->value.val <= LLONG_MAX)
+            fprintf(fp, "%lld", (long long)node->value.val);
+        else
+            fprintf(fp, "%g", node->value.val);
+        return;
+    }
+
+    if (node->type == TYPE_VAR) {
+        fprintf(fp, "%c", node->value.var_name);
+        return;
+    }
+
+    if (node->type == TYPE_OP) {
+        if (GetCntOpOperands(node->value.op_type) == 1) {
+            switch (node->value.op_type) {
+                case LN:  fprintf(fp, "log("); break;
+                case EXP: fprintf(fp, "exp("); break;
+                case SIN: fprintf(fp, "sin("); break;
+                case COS: fprintf(fp, "cos("); break;
+                case TAN: case TG: fprintf(fp, "tan("); break;
+                default: break;
+            }
+            print_gnuplot_node(fp, node->left);
+            fprintf(fp, ")");
+            return;
+        }
+
+        fprintf(fp, "(");
+        print_gnuplot_node(fp, node->left);
+        
+        switch (node->value.op_type) {
+            case ADD: fprintf(fp, " + "); break;
+            case SUB: fprintf(fp, " - "); break;
+            case MUL: fprintf(fp, " * "); break;
+            case DIV: fprintf(fp, " / "); break;
+            case POW: fprintf(fp, " ** "); break;
+            default:  fprintf(fp, " ? "); break;
+        }
+        
+        print_gnuplot_node(fp, node->right);
+        fprintf(fp, ")");
+    }
+}
+
+void GeneratePlotImage(const struct bin_tree* orig_tree, const struct bin_tree* der_tree) {
+    FILE* plt = fopen("plot.plt", "w");
+    if (plt == NULL) {
+        LOGG("Failed to create plot.plt\n");
+        return;
+    }
+
+    fprintf(plt, "set terminal pngcairo size 800,600 enhanced font 'Verdana,12'\n");
+    fprintf(plt, "set output 'plot.png'\n");
+    fprintf(plt, "set title 'Function and its Derivative'\n");
+    fprintf(plt, "set xlabel 'x'\n");
+    fprintf(plt, "set ylabel 'y'\n");
+    fprintf(plt, "set grid\n");
+    fprintf(plt, "set key right top box\n");
+    
+    fprintf(plt, "set xrange [-10:10]\n");
+    fprintf(plt, "set yrange [-10:10]\n");
+
+    fprintf(plt, "plot ");
+    print_gnuplot_node(plt, orig_tree->root);
+    fprintf(plt, " title 'f(x)' with lines lw 2 lc 'blue', ");
+
+    if (der_tree != NULL && der_tree->root != NULL) {
+        print_gnuplot_node(plt, der_tree->root);
+        fprintf(plt, " title 'f''(x)' with lines lw 2 lc 'red' dt 2\n");
+    } else {
+        fprintf(plt, "NaN title '' \n");
+    }
+
+    fclose(plt);
+    if (system("gnuplot plot.plt") != 0) LOGG("Gnuplot failed!\n");
+}
