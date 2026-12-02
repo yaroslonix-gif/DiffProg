@@ -7,4 +7,4 @@ set grid
 set key right top box
 set xrange [-10:10]
 set yrange [-10:10]
-plot (sin(x) + cos((2 * x))) title 'f(x)' with lines lw 2 lc 'blue', (cos(x) - (2 * sin((2 * x)))) title 'f''(x)' with lines lw 2 lc 'red' dt 2
+plot sin((((15 * (x ** 3)) + 9) + (cos(((15 * x) - 7)) ** 3))) title 'f(x)' with lines lw 2 lc 'blue', (cos((((15 * (x ** 3)) + 9) + (cos(((15 * x) - 7)) ** 3))) * ((45 * (x ** 2)) + ((3 * (cos(((15 * x) - 7)) ** 2)) * (-15 * sin(((15 * x) - 7)))))) title 'f''(x)' with lines lw 2 lc 'red' dt 2

@@ -63,7 +63,7 @@ void FindNeededVars(const Node* node, eval_context* context) {
 char* FindMissedVars(const eval_context* context) {
     HARD_ASSERT(context != NULL, NULL_ERROR);
 
-    char* missed = (char*) calloc(MAX_VARS_LEN + 1, sizeof(char));
+    char* missed = (char*)calloc(MAX_VARS_LEN + 1, sizeof(char));
     HARD_VERIFY(missed != NULL, NULL_ERROR);
     size_t count = 0;
 
@@ -109,8 +109,10 @@ enum eval_status EvalTree(const Node* node, const eval_context* context, node_el
                 node_elem_t left = 0, right = 0;
                 enum eval_status ev_status = EvalTree(node->left, context, &left);
                 if(ev_status != EVAL_OK) return ev_status;
+
                 ev_status = EvalTree(node->right, context, &right);
                 if(ev_status != EVAL_OK) return ev_status;
+
                 return EvalBinary(node->value.op_type, left, right, out);
             }
 
@@ -165,7 +167,7 @@ enum eval_status EvalBinary(enum Op_type op, node_elem_t left, node_elem_t right
 enum eval_status EvalUnary(enum Op_type op, node_elem_t operand, node_elem_t* out) {
     switch (op) {
         case LN:
-            if (operand <= 0) return EVAL_BAD_TREE;
+            if (operand <= 0) return EVAL_MATH_ERROR;
 
             *out = log(operand);
             return EVAL_OK;

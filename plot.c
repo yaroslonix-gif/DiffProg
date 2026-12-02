@@ -3,7 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void print_gnuplot_node(FILE* fp, const Node* node);
+static void print_gnu_plot_unary_op(FILE* fp, enum Op_type op);
+static void print_gnu_plot_binary_op(FILE* fp, enum Op_type op);
+
+
 static void print_gnuplot_node(FILE* fp, const Node* node) {
+    HARD_ASSERT(fp != NULL, NULL_ERROR);
     if (node == NULL) return;
 
     if (node->type == TYPE_VAL) {
@@ -21,14 +27,7 @@ static void print_gnuplot_node(FILE* fp, const Node* node) {
 
     if (node->type == TYPE_OP) {
         if (GetCntOpOperands(node->value.op_type) == 1) {
-            switch (node->value.op_type) {
-                case LN:  fprintf(fp, "log("); break;
-                case EXP: fprintf(fp, "exp("); break;
-                case SIN: fprintf(fp, "sin("); break;
-                case COS: fprintf(fp, "cos("); break;
-                case TAN: case TG: fprintf(fp, "tan("); break;
-                default: break;
-            }
+            print_gnu_plot_unary_op(fp, node->value.op_type);
             print_gnuplot_node(fp, node->left);
             fprintf(fp, ")");
             return;
@@ -37,17 +36,36 @@ static void print_gnuplot_node(FILE* fp, const Node* node) {
         fprintf(fp, "(");
         print_gnuplot_node(fp, node->left);
         
-        switch (node->value.op_type) {
-            case ADD: fprintf(fp, " + "); break;
-            case SUB: fprintf(fp, " - "); break;
-            case MUL: fprintf(fp, " * "); break;
-            case DIV: fprintf(fp, " / "); break;
-            case POW: fprintf(fp, " ** "); break;
-            default:  fprintf(fp, " ? "); break;
-        }
+        print_gnu_plot_binary_op(fp, node->value.op_type);
         
         print_gnuplot_node(fp, node->right);
         fprintf(fp, ")");
+    }
+}
+
+static void print_gnu_plot_unary_op(FILE* fp, enum Op_type op) {
+    HARD_ASSERT(fp != NULL, NULL_ERROR);
+
+    switch (op) {
+        case LN:  fprintf(fp, "log("); break;
+        case EXP: fprintf(fp, "exp("); break;
+        case SIN: fprintf(fp, "sin("); break;
+        case COS: fprintf(fp, "cos("); break;
+        case TAN: case TG: fprintf(fp, "tan("); break;
+        default: break;
+    }
+}
+
+static void print_gnu_plot_binary_op(FILE* fp, enum Op_type op) {
+    HARD_ASSERT(fp != NULL, NULL_ERROR);
+
+    switch (op) {
+        case ADD: fprintf(fp, " + "); break;
+        case SUB: fprintf(fp, " - "); break;
+        case MUL: fprintf(fp, " * "); break;
+        case DIV: fprintf(fp, " / "); break;
+        case POW: fprintf(fp, " ** "); break;
+        default:  fprintf(fp, " ? "); break;
     }
 }
 

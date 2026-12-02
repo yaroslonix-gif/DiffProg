@@ -3,14 +3,9 @@
 #include "tree.h"
 #include "diff.h"
 #include "plot.h"
+#include "strbuf.h"
 
 #define FORMULA_LIMIT 1024
-
-typedef struct {
-    char*  data;
-    size_t len;
-    size_t cap;
-} strbuf;
 
 
 void LatexBeginReport(FILE* tex);

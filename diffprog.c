@@ -1,4 +1,5 @@
 #include "diffprog.h"
+#include "readtree.h"
 
 int main() {
     START_LOGG;
@@ -6,12 +7,13 @@ int main() {
     LOGG("<pre>\n");
     LOGG("<head><style>table {border-collapse: collapse;background-color: #e6f2ff;font-family: Arial, sans-serif;} th, td {border: 1px solid #b3d7ff;padding: 12px; text-align: center;}th {background-color: #cbdff7; font-weight: bold;}</style></head>\n");
     if (CreateDir(DIR_NAME) == -1) {
-        abort();
+        STOP_LOGG;
+        return 1;
     }
 
     struct bin_tree tree = {};
     InitTree(&tree);
-    DownloadTree(&tree, SAVE_FILENAME);
+    DownloadTreeG(&tree, SAVE_FILENAME);
     TreeDump(&tree, "dump\n", NO_VIEW);
     PrintTreePreorder(&tree, stdout);
 

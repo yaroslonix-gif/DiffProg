@@ -12,17 +12,6 @@ static int OpPrec(enum Op_type op);
 
 static int NodePrec(const Node* node);
 
-//================================= STRBUF =================================//
-static void strbuf_init(strbuf* buf);
-
-static void strbuf_free(strbuf* buf);
-
-static void strbuf_reserve(strbuf* buf, size_t need);
-
-static void strbuf_append(strbuf* buf, const char* str);
-
-static char* strbuf_take(strbuf* buf);
-
 //================================= Печать листьев =================================//
 static void latex_val(strbuf* buf, node_elem_t val);
 
@@ -54,59 +43,6 @@ static int NodePrec(const Node* node) {
     return OpPrec(node->value.op_type);
 }
 
-static void strbuf_init(strbuf* buf) {
-    HARD_ASSERT(buf != NULL, NULL_ERROR);
-
-    buf->cap = 256;
-    buf->len = 0;
-    buf->data = (char*)malloc(buf->cap);
-    HARD_VERIFY(buf->data != NULL, NULL_ERROR);
-    buf->data[0] = '\0';
-}
-
-static void strbuf_free(strbuf* buf) {
-    HARD_ASSERT(buf != NULL, NULL_ERROR);
-
-    free(buf->data);
-    buf->data = NULL;
-    buf->len = 0;
-    buf->cap = 0;
-}
-
-static void strbuf_reserve(strbuf* buf, size_t need) {
-    HARD_ASSERT(buf != NULL, NULL_ERROR);
-
-    if (buf->len + need + 1 <= buf->cap) return;
-
-    while (buf->len + need + 1 > buf->cap)
-        buf->cap *= 2;
-    
-    char* new_data = (char*)realloc(buf->data, buf->cap);
-    HARD_VERIFY(new_data != NULL, NULL_ERROR);
-    buf->data = new_data;
-}
-
-static void strbuf_append(strbuf* buf, const char* str) {
-    HARD_ASSERT(buf != NULL, NULL_ERROR);
-    HARD_ASSERT(str != NULL, NULL_ERROR);
-
-    size_t str_len = strlen(str);
-    strbuf_reserve(buf, str_len);
-    memcpy(buf->data + buf->len, str, str_len);
-    buf->len += str_len;
-    buf->data[buf->len] = '\0';
-}
-
-static char* strbuf_take(strbuf* buf) {
-    HARD_ASSERT(buf != NULL, NULL_ERROR);
-
-    char* s = buf->data;
-    buf->data = NULL;
-    buf->len = 0;
-    buf->cap = 0;
-    return s;
-}
-
 static void latex_val(strbuf* buf, node_elem_t val) {
     HARD_ASSERT(buf != NULL, NULL_ERROR);
 
@@ -127,7 +63,7 @@ static void latex_var(strbuf* buf, char name) {
     strbuf_append(buf, tmp);
 }
 
-static void latex_node(strbuf* buf, const Node* node) {
+static void latex_node(strbuf* buf, const Node* node) { // todo: сократить
     if (node == NULL) {
         strbuf_append(buf, "?");
         return;
@@ -443,7 +379,7 @@ void WriteEvaluationSection(FILE* tex, const Node* node, char var) {
     }
 }
 
-void WriteTaylorSection(FILE* tex, const Node* node, char var, int order) {
+void WriteTaylorSection(FILE* tex, const Node* node, char var, int order) { // todo: сократить
     HARD_ASSERT(tex != NULL, NULL_ERROR);
     HARD_ASSERT(node != NULL, NULL_ERROR);
 

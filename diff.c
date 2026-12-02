@@ -12,7 +12,7 @@ static Node* SimplifySub(Node* left, Node* right);
 static Node* SimplifyMul(Node* left, Node* right);
 static Node* SimplifyDiv(Node* left, Node* right);
 static Node* SimplifyPow(Node* left, Node* right);
-static Node* SimplifyLn(Node* left);
+static Node* SimplifyLn (Node* left);
 static Node* SimplifyExp(Node* left);
 
 
