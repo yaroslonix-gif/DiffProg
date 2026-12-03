@@ -7,7 +7,6 @@
 
 #define FORMULA_LIMIT 1024
 
-
 void LatexBeginReport(FILE* tex);
 
 void LatexEndReport(FILE* tex);
@@ -29,8 +28,10 @@ void WriteDerivativeReportLatex(const struct bin_tree* tree, char var, const cha
 
 int CompileLatexToPdf(const char* tex_filename);
 
-void WritePlotSection(FILE* tex, const Node* orig, const Node* der);
+void WritePlotSection(FILE* tex, const Node* orig, const Node* der, const Node* taylor, const Node* tangent);
 
-void WriteEvaluationSection(FILE* tex, const Node* node, char var);
+void WriteEvaluationSection(FILE* tex, const Node* node, char var, node_elem_t x0);
 
-void WriteTaylorSection(FILE* tex, const Node* node, char var, int order);
+void WriteTaylorSection(FILE* tex, const Node* taylor, char var, node_elem_t x0, int order);
+
+void WriteTangentSection(FILE* tex, const Node* tangent, char var, node_elem_t x0);

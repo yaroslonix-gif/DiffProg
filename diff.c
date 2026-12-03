@@ -86,7 +86,7 @@ static void PrintDiffStep(FILE* out, int depth, char var, const Node* orig, cons
     HARD_ASSERT(out != NULL, NULL_ERROR);
 
     char* orig_s = NodeToLatex(orig);
-    char* res_s  = NodeToLatex(result);
+    char* res_s = NodeToLatex(result);
 
     for (int i = 0; i < depth; i++)
         fputs("\\quad ", out);
@@ -338,4 +338,88 @@ int IsNegativeVal(const Node* node) {
 int IsMulWithNegativeVal(const Node* node) {
     return node != NULL && node->type == TYPE_OP && node->value.op_type == MUL && 
            (IsNegativeVal(node->left) || IsNegativeVal(node->right));
+}
+
+static Node* BuildTaylorTerm(node_elem_t coef, char var, node_elem_t x0, int k) {
+    if (coef == 0.0) return NULL;
+
+    if (k == 0) return MakeValNode(coef);
+
+    Node* base = MakeVarNode(var);
+    if (x0 != 0) base = MakeOpNode(SUB, base, MakeValNode(x0));
+
+    Node* power = (k == 1) ? (base) : MakeOpNode(POW, base, MakeValNode((node_elem_t)k));
+
+    return MakeOpNode(MUL, MakeValNode(coef), power);
+}
+
+Node* BuildTaylorPolynomial(const Node* node, char var, node_elem_t x0, int order) {
+    HARD_ASSERT(node != NULL, NULL_ERROR);
+
+    eval_context ctx = {};
+    FindNeededVars(node, &ctx);
+    SetVar(&ctx, var, x0);
+    if (CheckContextCompleted(&ctx) != EVAL_OK)
+        ScanVariablesInteractive(node, &ctx);
+    
+    Node* res = NULL;
+    Node* cur_der = CopySubTree(node);
+    node_elem_t fact = 1;
+
+    for (int k = 0; k <= order && cur_der != NULL; k++) {
+        node_elem_t val = 0;
+        enum eval_status st = EvalTree(node, &ctx, &val);
+        if (st != EVAL_OK) {
+            LOGG("Taylor: cannot evaluate f^(%d)(%g): err %d\n", k, x0, st);
+            break;
+        }
+
+        node_elem_t coef = val / fact;
+        Node* term = BuildTaylorTerm(coef, var, x0, k);
+        if (term != NULL)
+            res = (res == NULL) ? term : MakeOpNode(ADD, res, term);
+        
+        Node* next_der = Simplify(Diff(cur_der, var));
+        _DestroySubTree(cur_der);
+        cur_der = next_der;
+        fact *= (k + 1);
+    }
+    _DestroySubTree(cur_der);
+
+    if (res == NULL) return MakeValNode(0);
+    Node* simp = Simplify(res);
+    _DestroySubTree(res);
+    return simp;
+}
+
+Node* BuildTangent(const Node* node, char var, node_elem_t x0) {
+    HARD_ASSERT(node != NULL, NULL_ERROR);
+
+    eval_context ctx = {};
+    FindNeededVars(node, &ctx);
+    SetVar(&ctx, var, x0);
+    if (CheckContextCompleted(&ctx) != EVAL_OK)
+        ScanVariablesInteractive(node, &ctx);
+    
+    Node* res = NULL;
+    Node* der = Simplify(Diff(node, var));
+
+    node_elem_t val_f = 0;
+    enum eval_status st_val_f = EvalTree(node, &ctx, &val_f);
+    if (st_val_f != EVAL_OK) {
+        LOGG("Tangent: cannot evaluate f(%g): err %d\n", x0, st_val_f);
+        return MakeValNode(0);
+    }
+
+    node_elem_t val_der_f = 0;
+    enum eval_status st_val_der_f = EvalTree(der, &ctx, &val_der_f);
+    if (st_val_der_f != EVAL_OK) {
+        LOGG("Tangent: cannot evaluate f`(%g): err %d\n", x0, st_val_der_f);
+        return MakeValNode(0);
+    }
+
+    res = MakeOpNode(ADD, MakeOpNode(MUL, MakeValNode(val_der_f), MakeOpNode(SUB, MakeVarNode(var), MakeValNode(x0))), MakeValNode(val_f));
+    if (res == NULL) return MakeValNode(0);
+    res = Simplify(res);
+    return res;
 }

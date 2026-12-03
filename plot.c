@@ -69,7 +69,7 @@ static void print_gnu_plot_binary_op(FILE* fp, enum Op_type op) {
     }
 }
 
-void GeneratePlotImage(const struct bin_tree* orig_tree, const struct bin_tree* der_tree) {
+void GeneratePlotImage(const struct bin_tree* orig_tree, const struct bin_tree* der_tree, const struct bin_tree* taylor_tree, const struct bin_tree* tangent_tree) {
     FILE* plt = fopen("plot.plt", "w");
     if (plt == NULL) {
         LOGG("Failed to create plot.plt\n");
@@ -87,16 +87,38 @@ void GeneratePlotImage(const struct bin_tree* orig_tree, const struct bin_tree* 
     fprintf(plt, "set xrange [-10:10]\n");
     fprintf(plt, "set yrange [-10:10]\n");
 
+    int first = 1;
     fprintf(plt, "plot ");
-    print_gnuplot_node(plt, orig_tree->root);
-    fprintf(plt, " title 'f(x)' with lines lw 2 lc 'blue', ");
 
-    if (der_tree != NULL && der_tree->root != NULL) {
-        print_gnuplot_node(plt, der_tree->root);
-        fprintf(plt, " title 'f''(x)' with lines lw 2 lc 'red' dt 2\n");
-    } else {
-        fprintf(plt, "NaN title '' \n");
+    if (orig_tree && orig_tree->root) {
+        print_gnuplot_node(plt, orig_tree->root);
+        fprintf(plt, " title 'f(x)' with lines lw 2 lc 'blue'");
+        first = 0;
     }
+
+    if (der_tree && der_tree->root) {
+        if (!first) fprintf(plt, ", ");
+        print_gnuplot_node(plt, der_tree->root);
+        fprintf(plt, " title 'f''(x)' with lines lw 2 lc 'red' dt 2");
+        first = 0;
+    }
+
+    if (taylor_tree && taylor_tree->root) {
+        if (!first) fprintf(plt, ", ");
+        print_gnuplot_node(plt, taylor_tree->root);
+        fprintf(plt, " title 'T(x)' with lines lw 2 lc 'green' dt 3");
+        first = 0;
+    }
+
+    if (tangent_tree && tangent_tree->root) {
+        if (!first) fprintf(plt, ", ");
+        print_gnuplot_node(plt, tangent_tree->root);
+        fprintf(plt, " title 'g(x)' with lines lw 2 lc 'orange' dt 4");
+        first = 0;
+    }
+
+    if (first) fprintf(plt, "NaN title ''\n");
+    else       fprintf(plt, "\n");
 
     fclose(plt);
     if (system("gnuplot plot.plt") != 0) LOGG("Gnuplot failed!\n");

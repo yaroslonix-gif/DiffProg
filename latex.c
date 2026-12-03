@@ -293,11 +293,14 @@ void WriteDerivativeReportLatex(const struct bin_tree* tree, char var, const cha
     snprintf(formula_buf, sizeof(formula_buf), "\\frac{d}{d%c}\\left(%s\\right) = %s = %s", var, orig, der_s, simp_s);
     LatexAddFormula(tex, formula_buf);
 
-    WritePlotSection(tex, tree->root, simp);
+    node_elem_t x0 = 0;
+    Node* tangent = BuildTangent(tree->root, var, x0);
+    Node* taylor = BuildTaylorPolynomial(tree->root, var, x0, TAYLOR_ORDER);
 
-    WriteEvaluationSection(tex, simp, var);
-
-    WriteTaylorSection(tex, tree->root, var, 3);
+    WriteEvaluationSection(tex, simp, var, x0);
+    WriteTangentSection(tex, tangent, var, x0);
+    WriteTaylorSection(tex, taylor, var, x0, TAYLOR_ORDER);
+    WritePlotSection(tex, tree->root, simp, taylor, tangent);
 
     LatexEndReport(tex);
     fclose(tex);
@@ -307,6 +310,7 @@ void WriteDerivativeReportLatex(const struct bin_tree* tree, char var, const cha
     free(simp_s);
     _DestroySubTree(der);
     _DestroySubTree(simp);
+    _DestroySubTree(taylor);
 }
 
 void LatexBeginReport(FILE* tex) {
@@ -315,6 +319,7 @@ void LatexBeginReport(FILE* tex) {
     fprintf(tex, "\\documentclass[12pt]{article}\n");
     fprintf(tex, "\\usepackage[utf8]{inputenc}\n");
     fprintf(tex, "\\usepackage{amsmath}\n");
+    fprintf(tex, "\\usepackage{breqn}\n");
     fprintf(tex, "\\usepackage[margin=2cm]{geometry}\n");
     fprintf(tex, "\\usepackage{graphicx}\n");
     fprintf(tex, "\\begin{document}\n\n");
@@ -337,147 +342,88 @@ void LatexAddSubsection(FILE* tex, const char* title) {
 
 void LatexAddFormula(FILE* tex, const char* formula) {
     HARD_ASSERT(tex != NULL, NULL_ERROR);
-    fprintf(tex, "\\[ %s \\]\n\n", formula);
+    fprintf(tex, "\\begin{dmath*}\n%s\n\\end{dmath*}\n\n", formula);
 }
 
-void WritePlotSection(FILE* tex, const Node* orig, const Node* der) {
+void WritePlotSection(FILE* tex, const Node* orig, const Node* der, const Node* taylor, const Node* tangent) {
     HARD_ASSERT(tex != NULL, NULL_ERROR);
     
-    LatexAddSubsection(tex, "Plot of function and derivative");
+    LatexAddSubsection(tex, "Plot of function, derivative, Taylor polynomial and tangent");
     
     struct bin_tree t_orig = (struct bin_tree){.root = (Node*)orig};
     struct bin_tree t_der = (struct bin_tree){.root = (Node*)der};
+    struct bin_tree t_taylor = (struct bin_tree){.root = (Node*)taylor};
+    struct bin_tree t_tangent = (struct bin_tree){.root = (Node*)tangent};
     
-    GeneratePlotImage(&t_orig, &t_der);
+    GeneratePlotImage(&t_orig, &t_der, &t_taylor, &t_tangent);
     
     fprintf(tex, "\\begin{center}\n");
     fprintf(tex, "\\includegraphics[width=0.8\\textwidth]{plot.png}\n");
     fprintf(tex, "\\end{center}\n\n");
 }
 
-void WriteEvaluationSection(FILE* tex, const Node* node, char var) {
+void WriteEvaluationSection(FILE* tex, const Node* node, char var, node_elem_t x0) {
     HARD_ASSERT(tex != NULL, NULL_ERROR);
 
     LatexAddSubsection(tex, "Evaluation");
 
+    // eval_context ctx = {};
+    // FindNeededVars(node, &ctx);
+
+    // if (CheckContextCompleted(&ctx) != EVAL_OK) {
+    //     printf("\n--- LaTeX report is awaiting data ---\n");
+    //     ScanVariablesInteractive(node, &ctx); 
+    // }
+
     eval_context ctx = {};
     FindNeededVars(node, &ctx);
-
-    if (CheckContextCompleted(&ctx) != EVAL_OK) {
-        printf("\n--- LaTeX report is awaiting data ---\n");
-        ScanVariablesInteractive(node, &ctx); 
-    }
+    SetVar(&ctx, var, x0);
+    if (CheckContextCompleted(&ctx) != EVAL_OK)
+        ScanVariablesInteractive(node, &ctx);
 
     node_elem_t result = 0;
     enum eval_status status = EvalTree(node, &ctx, &result);
 
     if (status == EVAL_OK) {
-        fprintf(tex, "Value at the given point:\n");
+        fprintf(tex, " Derivative value at $%c = %g$:\n", var, x0);
         fprintf(tex, "\\[ f'(%c) = %g \\]\n\n", var, result);
     } else {
         fprintf(tex, "Cannot evaluate function at this point (Math error or undefined).\n\n");
     }
 }
 
-void WriteTaylorSection(FILE* tex, const Node* node, char var, int order) { // todo: сократить
+void WriteTaylorSection(FILE* tex, const Node* taylor, char var, node_elem_t x0, int order) {
     HARD_ASSERT(tex != NULL, NULL_ERROR);
-    HARD_ASSERT(node != NULL, NULL_ERROR);
 
     LatexAddSubsection(tex, "Taylor Series Expansion");
 
-    printf("\n--- Taylor series expansion ---\n");
-    printf("Enter point %c0 for decomposition: ", var);
-    fflush(stdout);
-    node_elem_t x0 = 0;
-    if (scanf("%lf", &x0) != 1) {
-        printf("Invalid input. Using %c0 = 0.\n", var);
-        x0 = 0;
-        SkipForEOS(stdin);
+    if (taylor == NULL) {
+        fprintf(tex, "Cannot compute Taylor polynomial at $%c = %g$.\n\n", var, x0);
+        return;
     }
 
-    eval_context ctx = {};
-    FindNeededVars(node, &ctx);
-    SetVar(&ctx, var, x0);
-
-    if (CheckContextCompleted(&ctx) != EVAL_OK) {
-        ScanVariablesInteractive(node, &ctx);
-    }
-
+    char* taylor_s = NodeToLatex(taylor);
     fprintf(tex, "Expansion around $%c = %g$:\n", var, x0);
-    fprintf(tex, "\\[ T_{%d}(%c) = ", order, var);
-
-    Node* current_der = CopySubTree(node);
-    node_elem_t fact = 1.0;
-    int printed_terms = 0;
-
-    for (int k = 0; k <= order; k++) {
-        node_elem_t val = 0;
-        enum eval_status st = EvalTree(current_der, &ctx, &val);
-
-        if (st != EVAL_OK) {
-            LOGG("Taylor: failed to evaluate derivative k=%d at x0=%g (error %d)\n", k, x0, st);
-            fprintf(tex, "\\text{Error computing derivative} %d", k);
-            _DestroySubTree(current_der);
-            fprintf(tex, "\\]\n\n");
-            return;
-        }
-
-        node_elem_t coef = val / fact;
-
-        if (coef != 0.0 || k == 0) {
-            if (printed_terms > 0) {
-                if (coef > 0) {
-                    fprintf(tex, " + ");
-                } else {
-                    fprintf(tex, " - ");
-                    coef = -coef;
-                }
-            } else {
-                if (coef < 0) {
-                    fprintf(tex, "-");
-                    coef = -coef;
-                }
-            }
-
-            int print_coef = 1;
-            if (coef == 1.0 && k > 0) {
-                print_coef = 0;
-            }
-            
-            if (print_coef) {
-                fprintf(tex, "%g", coef);
-            }
-
-            if (k > 0) {
-                if (print_coef) {
-                    fprintf(tex, " \\cdot ");
-                }
-                
-                if (x0 == 0) {
-                    fprintf(tex, "%c", var);
-                } else if (x0 > 0) {
-                    fprintf(tex, "(%c - %g)", var, x0);
-                } else {
-                    fprintf(tex, "(%c + %g)", var, -x0);
-                }
-                
-                if (k > 1) fprintf(tex, "^{%d}", k);
-            }
-            printed_terms++;
-        }
-
-        Node* next_der = Simplify(Diff(current_der, var));
-        if (next_der == NULL) {
-            LOGG("next_der is NULL\n");
-            break;
-        }
-        _DestroySubTree(current_der);
-        current_der = next_der;
-        fact *= (k + 1);
-    }
     
-    if (printed_terms == 0) fprintf(tex, "0");
-    fprintf(tex, "\\]\n\n");
+    char formula_buf[FORMULA_LIMIT] = "";
+    snprintf(formula_buf, sizeof(formula_buf), "T_{%d}(%c) = %s", order, var, taylor_s);
+    LatexAddFormula(tex, formula_buf);
 
-    _DestroySubTree(current_der);
+    free(taylor_s);
+}
+
+void WriteTangentSection(FILE* tex, const Node* tangent, char var, node_elem_t x0) {
+    HARD_ASSERT(tex != NULL, NULL_ERROR);
+
+    LatexAddSubsection(tex, "Tangent");
+
+    if (tangent == NULL) {
+        fprintf(tex, "Cannot compute Tangent at $%c = %g$.\n\n", var, x0);
+        return;
+    }
+
+    char* tangent_s = NodeToLatex(tangent);
+    fprintf(tex, "Tangent at $%c = %g$:\n", var, x0);
+    fprintf(tex, "\\[ g(%c) = %s \\]\n\n", var, tangent_s);
+    free(tangent_s);
 }
